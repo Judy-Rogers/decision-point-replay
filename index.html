@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Decision-Point Replay</title>
+<meta name="claude:search" content="Interactive prototype of Decision-Point Replay, a human-centered observational assessment workflow for classroom and clinical practice. Pick a sample 3rd-grade fractions clip, choose lenses, feedback depth and modality, run a 4-step evaluation, and chat with a coach. Includes the prompt chain, a failure audit log and a cross-domain rubric swap (math, nursing, culinary). Editorial navy, amber and teal look.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: editorial single column, builder's note on top, tabbed workspace, demo is a 2-panel split. */
+:root{
+  --ink:#14213d; --slate:#475569; --muted:#6b7686; --bg:#f4f6f9; --card:#ffffff; --line:#e1e6ee;
+  --amber:#b86e00; --amber-soft:#fdf1d6; --teal:#0b7a75; --teal-soft:#dcf2ef; --blue-soft:#e6ecf8; --blue:#2c4a8a;
+  --warn:#a3281f; --warn-soft:#fbe5e2;
+  --display:"Source Serif 4",Georgia,serif; --body:"IBM Plex Sans",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --ink:#e8edf6; --slate:#b4bfd0; --muted:#8e9bb0; --bg:#0f1624; --card:#172033; --line:#2a3650;
+  --amber:#f0b34a; --amber-soft:#3a2d12; --teal:#4fd1c5; --teal-soft:#10302f; --blue-soft:#1d2b4a; --blue:#9db8f2;
+  --warn:#ff8f84; --warn-soft:#3b1b19; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --ink:#e8edf6; --slate:#b4bfd0; --muted:#8e9bb0; --bg:#0f1624; --card:#172033; --line:#2a3650;
+  --amber:#f0b34a; --amber-soft:#3a2d12; --teal:#4fd1c5; --teal-soft:#10302f; --blue-soft:#1d2b4a; --blue:#9db8f2;
+  --warn:#ff8f84; --warn-soft:#3b1b19; color-scheme:dark;}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--body);-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:var(--display);font-weight:600;text-wrap:balance;margin:0;line-height:1.2}
+p{margin:0}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:28px 20px 64px}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.top h1{font-size:clamp(26px,4vw,38px)}
+.top .sub{color:var(--slate);margin-top:6px;max-width:62ch}
+.tag{font:500 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--teal)}
+.proto{font:500 12px var(--mono);color:var(--muted);border:1px dashed var(--line);padding:4px 10px;border-radius:99px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <div class="tag">Human-centered observational assessment</div>
+      <h1>Decision-Point Replay</h1>
+      <p class="sub">Find the few moments in a practice recording where a different move would have changed the learning, then coach on just those.</p>
+    </div>
+    <span class="proto">Prototype · sample data</span>
+  </header>
+
+<style>
+.note{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--amber);border-radius:10px;margin-bottom:28px}
+.note summary{cursor:pointer;list-style:none;padding:16px 20px;display:flex;justify-content:space-between;gap:12px;align-items:center}
+.note summary::-webkit-details-marker{display:none}
+.note summary h2{font-size:19px}
+.note summary .hint{font:500 12px var(--mono);color:var(--amber);white-space:nowrap}
+.note summary .hint::after{content:" ▾"}
+.note[open] summary .hint::after{content:" ▴"}
+.note .body{padding:0 20px 20px;display:grid;gap:18px}
+.problem{background:var(--amber-soft);border-radius:8px;padding:12px 14px;color:var(--ink)}
+.problem b{font-family:var(--display)}
+.decs{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.dec{border:1px solid var(--line);border-radius:8px;padding:14px}
+.dec .n{font:500 12px var(--mono);color:var(--teal)}
+.dec h3{font-size:16px;margin:4px 0 6px}
+.dec p{color:var(--slate);font-size:14px}
+</style>
+<details class="note" open>
+  <summary><h2>Builder's Note: Product Decisions &amp; Tradeoffs (60-Second Read)</h2><span class="hint">collapse</span></summary>
+  <div class="body">
+    <div class="problem"><b>The problem.</b> Early classroom audio analytics, like 2018-era talk-time trackers, tell you how much people talk but miss the domain reasoning underneath. They also hand over raw metrics that trigger defensiveness or cognitive overload, so teachers stop looking.</div>
+    <div class="decs">
+      <div class="dec"><span class="n">DECISION 1</span><h3>4-step chain, not one prompt</h3><p>Low-inference observation is separated from rubric scoring, and a Blind-Spot Critic catches false positives. Example: a teacher asks "Why?", which looks great on a dashboard, then interrupts 2 seconds later to supply the answer.</p></div>
+      <div class="dec"><span class="n">DECISION 2</span><h3>Practitioner agency, multimodal coaching</h3><p>Grounded in <i>How People Learn</i> and Zaretta Hammond's work on cognitive safety. Educators choose what is evaluated, when, and how they take it in: a short "read-it" script, an annotated "see-it" exemplar, or follow-up dialogue.</p></div>
+      <div class="dec"><span class="n">DECISION 3</span><h3>Privacy by design</h3><p>An audio-only, de-identified transcript mode is one toggle away. It removes the student and patient video consent friction in regulated K-12 and clinical settings.</p></div>
+      <div class="dec"><span class="n">DECISION 4</span><h3>Cross-domain rubric architecture</h3><p>The engine stays fixed and the rubric is a swappable module. The same workflow moves from K-8 math to clinical nursing or culinary arts.</p></div>
+    </div>
+  </div>
+</details>
+
+<style>
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:22px;overflow-x:auto}
+.tab{background:none;border:0;padding:12px 16px;cursor:pointer;color:var(--muted);font-weight:500;white-space:nowrap;border-bottom:3px solid transparent;margin-bottom:-1px}
+.tab:hover{color:var(--ink)}
+.tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--amber)}
+.tab .k{font:500 11px var(--mono);color:var(--teal);margin-right:6px}
+.panel[hidden]{display:none}
+</style>
+<div class="tabs" role="tablist" aria-label="Prototype sections">
+  <button class="tab" role="tab" id="t-demo" aria-controls="p-demo" aria-selected="true" data-tab="demo"><span class="k">01</span>Interactive demo</button>
+  <button class="tab" role="tab" id="t-chain" aria-controls="p-chain" aria-selected="false" data-tab="chain"><span class="k">02</span>4-step prompt chain</button>
+  <button class="tab" role="tab" id="t-audit" aria-controls="p-audit" aria-selected="false" data-tab="audit"><span class="k">03</span>Iteration &amp; failure audit</button>
+  <button class="tab" role="tab" id="t-rubrics" aria-controls="p-rubrics" aria-selected="false" data-tab="rubrics"><span class="k">04</span>Cross-domain rubric swap</button>
+</div>
+
+<!-- ============ TAB 1 ============ -->
+<style>
+.demo{display:grid;grid-template-columns:minmax(280px,360px) minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:900px){.demo{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px}
+.cfg{display:grid;gap:20px}
+.cfg h3{font-size:13px;font-family:var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:500;margin-bottom:8px}
+.clipbtn{display:block;width:100%;text-align:left;background:var(--bg);border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;cursor:pointer;margin-bottom:8px}
+.clipbtn b{display:block;font-family:var(--display);font-size:15px}
+.clipbtn span{font-size:13px;color:var(--slate)}
+.clipbtn[aria-pressed="true"]{border-color:var(--teal);background:var(--teal-soft)}
+.opt{display:flex;gap:10px;align-items:flex-start;padding:6px 0;cursor:pointer;font-size:14px}
+.opt input{margin-top:3px;accent-color:var(--teal);width:16px;height:16px;flex:none}
+.opt small{display:block;color:var(--muted);font-size:12px}
+.switch{display:flex;gap:12px;align-items:center;justify-content:space-between;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.switch b{font-size:14px;display:block}
+.switch small{color:var(--muted);font-size:12px}
+.tog{position:relative;width:44px;height:26px;flex:none;border-radius:99px;border:0;background:#9aa6b8;cursor:pointer;transition:background .2s}
+.tog::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .2s}
+.tog[aria-checked="true"]{background:var(--teal)}
+.tog[aria-checked="true"]::after{transform:translateX(18px)}
+.run{width:100%;background:var(--ink);color:var(--bg);border:0;border-radius:8px;padding:13px 16px;font-weight:600;cursor:pointer}
+.run:hover{filter:brightness(1.15)}
+.run:disabled{opacity:.6;cursor:progress}
+.out{display:grid;gap:18px;min-width:0}
+.out h2{font-size:19px;margin-bottom:10px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}
+.pill{font:500 11px var(--mono);padding:3px 8px;border-radius:99px;background:var(--teal-soft);color:var(--teal)}
+.pill.amber{background:var(--amber-soft);color:var(--amber)}
+.metrics{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.metric{font-size:12px;color:var(--slate);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+.metric b{color:var(--ink)}
+.tr{max-height:330px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.line{display:grid;grid-template-columns:52px 96px 1fr;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line);font-size:14px}
+.line:last-child{border-bottom:0}
+.line .ts{font:500 12px var(--mono);color:var(--muted);padding-top:2px}
+.line .who{font-weight:600;font-size:13px}
+.line .who.t{color:var(--blue)}.line .who.s{color:var(--teal)}
+.line.inf{background:var(--amber-soft);box-shadow:inset 3px 0 0 var(--amber)}
+.infl{display:inline-block;font:600 11px var(--mono);color:var(--amber);margin-bottom:2px}
+.line.silence .tx{font-style:italic;color:var(--muted)}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+@media (max-width:560px){.steps{grid-template-columns:1fr 1fr}}
+.stp{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;color:var(--muted);background:var(--card)}
+.stp b{display:block;font:500 11px var(--mono)}
+.stp.on{border-color:var(--amber);background:var(--amber-soft);color:var(--ink)}
+.stp.done{border-color:var(--teal);color:var(--ink)}
+.stp.done b::after{content:" ✓";color:var(--teal)}
+.empty{color:var(--muted);text-align:center;padding:26px 10px;border:1px dashed var(--line);border-radius:10px}
+.ecard{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.ecard>header{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.ecard>header h3{font-size:16px}
+.ecard .in{padding:14px 16px;display:grid;gap:14px}
+.lbl{font:500 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+.q{border-left:3px solid var(--line);padding:2px 0 2px 10px;margin-bottom:6px;font-size:14px}
+.q b{font:500 12px var(--mono);color:var(--amber);margin-right:6px}
+.badge{font:600 12px var(--mono);padding:4px 10px;border-radius:99px;white-space:nowrap}
+.b-e{background:var(--amber-soft);color:var(--amber)}
+.b-t{background:var(--blue-soft);color:var(--blue)}
+.b-m{background:var(--teal-soft);color:var(--teal)}
+.crit{background:var(--warn-soft);color:var(--warn);border-radius:8px;padding:10px 12px;font-size:13px}
+.read{background:var(--teal-soft);border-radius:8px;padding:12px 14px;font-size:14px}
+.read .lbl{color:var(--teal)}
+.sb{display:grid;gap:8px}
+.frame{display:grid;grid-template-columns:96px 1fr;gap:12px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--bg)}
+@media (max-width:480px){.frame{grid-template-columns:1fr}}
+.frame .ft{font:600 12px var(--mono);color:var(--teal)}
+.frame .act{font-size:14px}
+.frame .say{font-family:var(--display);font-size:15px;margin-top:2px}
+.frame .nt{font-size:12px;color:var(--muted);margin-top:4px}
+.nextmove{border:2px solid var(--amber)}
+.nextmove>header{background:var(--amber-soft)}
+.rowc{display:grid;grid-template-columns:1fr auto;gap:8px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+.rowc:last-child{border-bottom:0}
+.rowc small{grid-column:1/-1;color:var(--slate)}
+.chat{display:grid;gap:12px}
+.msgs{display:grid;gap:10px;max-height:340px;overflow:auto;padding:2px}
+.m{max-width:92%;padding:10px 12px;border-radius:10px;font-size:14px}
+.m.c{background:var(--teal-soft);justify-self:start}
+.m.u{background:var(--blue-soft);justify-self:end}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{background:var(--card);border:1.5px solid var(--teal);color:var(--teal);border-radius:99px;padding:6px 12px;font-size:13px;cursor:pointer;text-align:left}
+.chip:hover{background:var(--teal-soft)}
+.ask{display:flex;gap:8px}
+.ask input{flex:1;min-width:0;border:1.5px solid var(--line);border-radius:8px;padding:9px 12px;background:var(--card)}
+.ask button{background:var(--teal);color:#fff;border:0;border-radius:8px;padding:0 16px;font-weight:600;cursor:pointer}
+.priv{font-size:12px;background:var(--blue-soft);color:var(--blue);padding:6px 10px;border-radius:6px}
+</style>
+<section class="panel" id="p-demo" role="tabpanel" aria-labelledby="t-demo">
+ <div class="demo">
+  <aside class="card cfg" aria-label="Practitioner agency and configuration">
+    <div>
+      <h3>Sample classroom clip</h3>
+      <button class="clipbtn" data-clip="A" aria-pressed="true"><b>Clip A · The Funneling Trap</b><span>Grade 3 fractions. Strong surface metrics, 45% student talk.</span></button>
+      <button class="clipbtn" data-clip="B" aria-pressed="false"><b>Clip B · Expert Facilitation</b><span>Grade 3 fractions. A student draws unequal wholes.</span></button>
+    </div>
+    <div>
+      <h3>What to look at (domain lenses)</h3>
+      <label class="opt"><input type="checkbox" name="lens" value="concept" checked><span>Student Conceptual Reasoning &amp; Misconception Audit</span></label>
+      <label class="opt"><input type="checkbox" name="lens" value="question" checked><span>Teacher Questioning (Assessing vs. Advancing)</span></label>
+      <label class="opt"><input type="checkbox" name="lens" value="vocab" checked><span>Math Vocabulary &amp; Explanation Precision</span></label>
+      <label class="opt"><input type="checkbox" name="lens" value="diff" checked><span>In-the-Moment Differentiation</span></label>
+    </div>
+    <div>
+      <h3>How much feedback</h3>
+      <label class="opt"><input type="radio" name="depth" value="crisp" checked><span>1 Crisp Next Move (&lt;60 sec)<small>Default. Low cognitive load.</small></span></label>
+      <label class="opt"><input type="radio" name="depth" value="full"><span>Full Lesson Breakdown<small>Comprehensive multi-point analysis.</small></span></label>
+    </div>
+    <div>
+      <h3>How you want it</h3>
+      <label class="opt"><input type="checkbox" name="mod" value="read" checked><span>Read It<small>Actionable script &amp; prompting tips</small></span></label>
+      <label class="opt"><input type="checkbox" name="mod" value="see" checked><span>See It<small>Annotated exemplar micro-clip preview</small></span></label>
+    </div>
+    <div class="switch">
+      <div><b>Audio-Only / De-Identified Transcript</b><small>FERPA-ready. No video, no names stored.</small></div>
+      <button class="tog" id="priv" role="switch" aria-checked="false" aria-label="Audio-only de-identified transcript"></button>
+    </div>
+    <button class="run" id="run">Run 4-Step Evaluation Workflow</button>
+  </aside>
+
+  <div class="out">
+    <section class="card" aria-label="Transcript">
+      <h2><span>Structured replay</span><span class="pill" id="clipmeta"></span></h2>
+      <div class="metrics" id="metrics"></div>
+      <div id="privnote"></div>
+      <div class="tr" id="tr" tabindex="0" aria-label="Timestamped transcript"></div>
+    </section>
+    <div class="steps" id="steps" aria-live="polite"></div>
+    <div id="results"></div>
+    <section class="card chat" aria-label="Dialogue with your coach">
+      <h2 style="margin:0">Dialogue with your coach</h2>
+      <div class="msgs" id="msgs" aria-live="polite"></div>
+      <div class="chips" id="chips"></div>
+      <form class="ask" id="askf"><input id="askin" type="text" placeholder="Ask your coach a follow-up…" aria-label="Ask your coach"><button type="submit">Send</button></form>
+    </section>
+  </div>
+ </div>
+</section>
+
+<!-- ============ TAB 2 ============ -->
+<style>
+.chain{display:grid;gap:0;max-width:900px}
+.node{display:grid;grid-template-columns:44px 1fr;gap:14px}
+.rail{display:flex;flex-direction:column;align-items:center}
+.dot{width:36px;height:36px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font:600 14px var(--mono);flex:none}
+.rail::after{content:"";flex:1;width:2px;background:var(--line);margin:4px 0}
+.node:last-child .rail::after{display:none}
+.node .card{margin-bottom:16px}
+.node h3{font-size:18px}
+.node .role{color:var(--slate);margin:4px 0 12px}
+.io{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+@media (max-width:640px){.io{grid-template-columns:1fr}}
+.io div{background:var(--bg);border-radius:8px;padding:10px 12px;font-size:13px}
+pre{margin:0;white-space:pre-wrap;word-break:break-word;font:12.5px/1.55 var(--mono);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;color:var(--ink)}
+.guard{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.guard span{font-size:12px;background:var(--amber-soft);color:var(--amber);padding:3px 9px;border-radius:99px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:14px;background:var(--card)}
+.seg button{border:0;background:none;padding:8px 14px;cursor:pointer;font-size:13px;color:var(--slate)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.sample[hidden]{display:none}
+.expand{background:none;border:0;color:var(--teal);font-weight:600;cursor:pointer;padding:0;margin-bottom:8px}
+</style>
+<section class="panel" id="p-chain" role="tabpanel" aria-labelledby="t-chain" hidden>
+  <h2 style="font-size:24px;margin-bottom:6px">Under the hood: four modular prompts</h2>
+  <p style="color:var(--slate);max-width:70ch;margin-bottom:16px">Each step has one job and hands a typed output to the next. Showing sample outputs for:</p>
+  <div class="seg" id="chainclip"><button data-clip="A" aria-pressed="true">Clip A · Funneling Trap</button><button data-clip="B" aria-pressed="false">Clip B · Expert Facilitation</button></div>
+  <div class="chain" id="chainlist"></div>
+</section>
+
+<!-- ============ TAB 3 ============ -->
+<style>
+.fm{display:grid;gap:18px;max-width:980px}
+.fm .hd{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.fm h3{font-size:19px}
+.ba{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+@media (max-width:700px){.ba{grid-template-columns:1fr}}
+.ba>div{border-radius:8px;padding:12px 14px;font-size:14px}
+.ba .bad{background:var(--warn-soft)}
+.ba .good{background:var(--teal-soft)}
+.ba .lbl{margin-bottom:6px}
+.score{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.diff{font:12.5px/1.6 var(--mono);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.diff .rm{color:var(--warn)}.diff .ad{color:var(--teal)}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.sum div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.sum b{font:600 22px var(--display);display:block}
+.sum span{font-size:13px;color:var(--slate)}
+</style>
+<section class="panel" id="p-audit" role="tabpanel" aria-labelledby="t-audit" hidden>
+  <h2 style="font-size:24px;margin-bottom:6px">Iteration &amp; failure audit log</h2>
+  <p style="color:var(--slate);max-width:70ch;margin-bottom:16px">Two failures caught while testing the chain on labeled sample clips, and the rubric changes that closed them. Toggle each card to compare behavior.</p>
+  <div class="fm" id="fm"></div>
+</section>
+
+<!-- ============ TAB 4 ============ -->
+<style>
+.swap{display:grid;gap:18px;max-width:1040px}
+.engine{display:grid;grid-template-columns:repeat(4,1fr) ;gap:8px;align-items:stretch}
+@media (max-width:700px){.engine{grid-template-columns:1fr 1fr}}
+.eg{background:var(--ink);color:var(--bg);border-radius:8px;padding:10px 12px;font-size:12px}
+.eg b{display:block;font:500 11px var(--mono);opacity:.75}
+.slot{border:2px dashed var(--amber);border-radius:10px;padding:12px 14px;background:var(--amber-soft)}
+.slot .lbl{color:var(--amber)}
+.rtable{width:100%;border-collapse:collapse;font-size:14px}
+.rtable th,.rtable td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+.rtable th{font:500 11px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.scroll{overflow-x:auto}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:700px){.two{grid-template-columns:1fr}}
+.lensl{display:flex;gap:6px;flex-wrap:wrap}
+.lensl span{font-size:13px;background:var(--blue-soft);color:var(--blue);padding:4px 10px;border-radius:99px}
+</style>
+<section class="panel" id="p-rubrics" role="tabpanel" aria-labelledby="t-rubrics" hidden>
+  <h2 style="font-size:24px;margin-bottom:6px">Cross-domain rubric swap</h2>
+  <p style="color:var(--slate);max-width:70ch;margin-bottom:16px">The four steps never change. Only the rubric module, the lenses and the failure traps for the Critic are replaced.</p>
+  <div class="seg" id="domseg"></div>
+  <div class="swap" id="swap"></div>
+</section>
+</div>
+
+<script>
+/* ---------- DATA ---------- */
+const CLIPS={
+A:{name:"The Funneling Trap",meta:"Grade 3 · Comparing 3/4 and 5/6 · 01:20",talk:"45%",wait:"2.0 s",open:"3 of 4",priority:["question","concept","vocab","diff"],
+ lines:[
+ [5,"T","Today we're comparing fractions. Which is bigger, three-fourths or five-sixths?"],
+ [12,"T","Why do you think that? Talk to your partner. I want to hear your thinking."],
+ [20,"S1","I think three-fourths, because it, um, has bigger pieces?"],
+ [30,"S2","Five-sixths has more pieces."],
+ [38,"T","Okay. So what does five-sixths mean? Maya?"],
+ [42,"S1","Um… I'm not sure how to… they're different, the pieces are different sizes…","inf"],
+ [44,"T","Let's do it this way. Multiply across: 3 times 6, and 5 times 4. You just make the numbers bigger. What do you get?","inf2"],
+ [58,"S1","Eighteen and twenty."],
+ [62,"T","Right, twenty is bigger, so five-sixths wins. Does everyone see the trick?"]],
+ ev:{
+  concept:{r:"E",why:"The student voiced the key idea (pieces are different sizes) and was redirected to a procedure before she could develop it.",
+   evi:[[42,"\"They're different, the pieces are different sizes…\""],[58,"\"Eighteen and twenty.\" (answer only, no reasoning about size)"]],
+   crit:"Critic: correct final answer (20 > 18) masks that the student never compared fractional quantities. Procedural shortcut hiding a misconception.",
+   read:"Maya was one sentence from a real insight at 00:42. Next time, say: \"You noticed the pieces are different sizes. Say more about that.\" Then wait.",
+   see:"question"},
+  question:{r:"E",why:"The 00:12 \"Why?\" is open, but the teacher took the turn back after 2 seconds and supplied the method. This is funneling.",
+   evi:[[12,"\"Why do you think that? Talk to your partner.\""],[42,"Student begins explaining (hesitant)"],[44,"\"Let's do it this way. Multiply across…\" (2 s after student stopped)"]],
+   crit:"Critic: surface scan scored Mastery (open question, 45% student talk). Wait-time audit downgraded it: the teacher answered the question they asked.",
+   read:"Keep the opener, change the next 5 seconds. When a student is mid-thought, count to four silently, then ask an Assessing question: \"What are you noticing about the pieces?\"",
+   see:"question"},
+  vocab:{r:"E",why:"\"Make the numbers bigger\" is imprecise and mathematically misleading. 18 and 20 are products, not renamed fractions.",
+   evi:[[44,"\"You just make the numbers bigger.\""],[62,"\"Does everyone see the trick?\""]],
+   crit:"Critic: \"trick\" language frames fractions as rules rather than quantities.",
+   read:"Swap \"make the numbers bigger\" for \"rename both fractions with same-size pieces.\" Say \"equivalent fractions\" and \"common denominator\" aloud and write them on the board.",
+   see:"vocab"},
+  diff:{r:"T",why:"Strength: the teacher noticed the struggle within 2 seconds. The response lowered the demand for the whole class instead of supporting Maya's thinking.",
+   evi:[[42,"Student hesitates"],[44,"Teacher shifts to a whole-class procedure"]],
+   crit:"Critic: responsiveness is real, but rescue is not differentiation.",
+   read:"You spotted the struggle fast, which is the hard part. Keep the task as is and change the support: offer a fraction strip or a sketch, and let Maya choose.",
+   see:"diff"}}},
+B:{name:"Expert Facilitation",meta:"Grade 3 · Comparing 1/2 and 2/3 · 01:30",talk:"58%",wait:"4.0 s",open:"3 of 3",priority:["concept","question","diff","vocab"],
+ lines:[
+ [8,"T","Draw a bar for one-half and a bar for two-thirds. Which is greater?"],
+ [25,"S1","Half is bigger. Look!","inf"],
+ [27,"S1","(Student's drawing: the half-bar is longer than the two-thirds bar.)"],
+ [30,"T","(Pauses 4 seconds. Looks at the drawing. Says nothing.)","sil"],
+ [50,"T","Tell me about your two bars. What does each one stand for?","inf2"],
+ [58,"S1","This one is one whole… and this one is also one whole… oh. Mine aren't the same size."],
+ [75,"T","You just noticed something mathematicians care about: wholes have to match. I know you can fix this. How could you redraw so the wholes are the same size, and what does that tell you about which is greater?","inf2"],
+ [88,"S1","I'll make them both this long. Then two-thirds is bigger."]],
+ ev:{
+  concept:{r:"T",why:"The student drew unequal wholes, then found the error through his own explanation. The misconception was surfaced and not corrected for him.",
+   evi:[[25,"\"Half is bigger. Look!\" (unequal wholes)"],[58,"\"Oh. Mine aren't the same size.\""],[88,"\"Then two-thirds is bigger.\""]],
+   crit:"Critic: no false positive found. The correct final answer follows student-generated reasoning.",
+   read:"Amir's self-correction at 00:58 is the moment to protect. Next step: ask him to explain to a partner why equal wholes matter, so the repair becomes a class norm.",
+   see:"concept"},
+  question:{r:"M",why:"4 seconds of wait time, then an Assessing question (00:50) before an Advancing question (01:15).",
+   evi:[[30,"Teacher pauses 4 s without rescuing"],[50,"\"Tell me about your two bars.\" (Assessing)"],[75,"\"How could you redraw…\" (Advancing)"]],
+   crit:"Critic: wait-time and turn-taking checks passed. The teacher never supplied the answer.",
+   read:"Your 4-second pause plus \"Tell me about your two bars\" is the model. To stretch it, plan one Advancing question ahead: \"Would that still be true if the wholes were different sizes?\"",
+   see:"question"},
+  vocab:{r:"M",why:"Teacher and student both used \"whole\" precisely, and the teacher named the mathematical norm.",
+   evi:[[58,"\"This one is one whole… this one is also one whole\""],[75,"\"Wholes have to match.\""]],
+   crit:"Critic: vocabulary is used to reason, not to decorate.",
+   read:"Keep \"wholes have to match.\" Consider posting it as an anchor phrase so other students can borrow the language.",
+   see:"vocab"},
+  diff:{r:"M",why:"The teacher gave time and an asset-based message with high expectations (Wise Feedback) and did not lower the task.",
+   evi:[[75,"\"I know you can fix this.\""],[75,"Praise names the mathematical noticing, not the student's ability"]],
+   crit:"Critic: the feedback is specific, not generic praise.",
+   read:"This is Wise Feedback: high standard, assurance, specific noticing. If another student stalls, offer a choice of paper strips or a number line.",
+   see:"diff"}}}
+};
+const EX={
+ question:[
+  ["0:00–0:05","Teacher pauses 4 seconds without rescuing","","Eyes on the student's work, hands visible and still.","Silence is the move. Count it silently."],
+  ["0:06–0:10","Teacher leans in and asks an Assessing question","\"What are you noticing about the pieces?\"","Open, about the student's thinking, no hint about method.","Assessing = find out what they see."],
+  ["0:11–0:15","Teacher writes the student's words on the board","\"Maya says the pieces are different sizes. Turn and tell your partner what that means.\"","Student idea becomes the lesson.","Then Advancing: \"How could we make the pieces the same size?\""]],
+ concept:[
+  ["0:00–0:05","Teacher pauses 4 seconds without rescuing","","Student's drawing stays visible on the document camera.","Do not fix the drawing. Let the student look at it."],
+  ["0:06–0:15","Teacher asks","\"How do your two wholes compare in size?\"","Question points at the whole, not at the answer.","Student finds the mismatch on their own."]],
+ vocab:[
+  ["0:00–0:05","Teacher repeats the student's phrase and anchors a term","\"You said same-size pieces. Mathematicians say common denominator.\"","Student words first, formal term second.","Write both on the board."],
+  ["0:06–0:15","Teacher asks a student to use the term","\"Can you rename three-fourths and five-sixths with the same denominator?\"","Term is used to reason.","Reject \"make the numbers bigger\" gently: ask what changed about the pieces."]],
+ diff:[
+  ["0:00–0:05","Teacher notices the stall and crouches to eye level","\"I can see you're thinking hard.\"","Names effort, not deficit.","Wise Feedback: high standard + assurance."],
+  ["0:06–0:15","Teacher offers a choice of tool and keeps the task","\"Strips or a sketch, you pick. I know you can compare these.\"","Task demand unchanged, support changed.","Student keeps ownership."]]
+};
+const LENS={concept:"Student Conceptual Reasoning & Misconception Audit",question:"Teacher Questioning (Assessing vs. Advancing)",vocab:"Math Vocabulary & Explanation Precision",diff:"In-the-Moment Differentiation"};
+const RB={E:["Emergent","b-e"],T:["Transitional","b-t"],M:["Mastery","b-m"]};
+const STEPS=[["STEP 1","Observer"],["STEP 2","Rubric Mapper"],["STEP 3","Blind-Spot Critic"],["STEP 4","Feedback Synthesizer"]];
+
+/* ---------- STATE ---------- */
+const S={clip:"A",priv:false,ran:false,tab:"demo",chainClip:"A",dom:"math",fail:{1:"before",2:"before"}};
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const mmss=t=>String(Math.floor(t/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0");
+const checked=n=>$$('input[name="'+n+'"]:checked').map(i=>i.value);
+const radio=n=>$('input[name="'+n+'"]:checked').value;
+
+/* ---------- TABS ---------- */
+function showTab(id,push){
+  S.tab=id;
+  $$(".tab").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===id));
+  $$(".panel").forEach(p=>p.hidden=p.id!=="p-"+id);
+  if(push){try{history.replaceState(null,"","#"+id)}catch(e){}}
+}
+$$(".tab").forEach(b=>b.addEventListener("click",()=>showTab(b.dataset.tab,true)));
+$(".tabs").addEventListener("keydown",e=>{
+  const ts=$$(".tab"),i=ts.findIndex(t=>t.dataset.tab===S.tab);
+  if(e.key==="ArrowRight"||e.key==="ArrowLeft"){const n=ts[(i+(e.key==="ArrowRight"?1:ts.length-1))%ts.length];n.focus();showTab(n.dataset.tab,true)}
+});
+window.addEventListener("hashchange",()=>{const h=location.hash.slice(1);if(["demo","chain","audit","rubrics"].includes(h))showTab(h)});
+
+/* ---------- TRANSCRIPT ---------- */
+function who(c,w){
+  if(!S.priv)return w==="T"?(c==="A"?"Ms. Alvarez":"Mr. Okafor"):w==="S1"?(c==="A"?"Maya":"Amir"):"Jordan";
+  return w==="T"?"Teacher":w==="S1"?"Student 1":"Student 2";
+}
+function deid(t){return S.priv?t.replace(/Maya|Amir/g,"Student 1").replace(/Jordan/g,"Student 2"):t}
+function renderTranscript(){
+  const c=CLIPS[S.clip];
+  $("#clipmeta").textContent=c.meta;
+  $("#metrics").innerHTML='<span class="metric">Student talk <b>'+c.talk+'</b></span><span class="metric">Open questions <b>'+c.open+'</b></span><span class="metric">Wait time after student <b>'+c.wait+'</b></span><span class="metric" title="Surface dashboards stop here">Dashboard view</span>';
+  $("#privnote").innerHTML=S.priv?'<p class="priv" style="margin-bottom:10px">Audio-only mode: video is not used, names are replaced with roles, and only this transcript is processed.</p>':"";
+  $("#tr").innerHTML=c.lines.map(l=>{
+    const [t,w,x,f]=l,cls=(f==="inf"||f==="inf2"?" inf":"")+(f==="sil"?" silence":"");
+    const tag=f==="inf"?'<span class="infl">['+mmss(t)+' Inflection Point]</span><br>':f==="inf2"?'<span class="infl">['+mmss(t)+' Teacher decision]</span><br>':"";
+    return '<div class="line'+cls+'"><span class="ts">'+mmss(t)+'</span><span class="who '+(w==="T"?"t":"s")+'">'+who(S.clip,w)+'</span><span class="tx">'+tag+deid(x)+'</span></div>';
+  }).join("");
+}
+
+/* ---------- RESULTS ---------- */
+function storyboard(lens){
+  const f=EX[lens];
+  return '<div class="sb">'+f.map(r=>'<div class="frame"><div class="ft">['+r[0]+']</div><div><div class="act">'+r[1]+'</div>'+(r[2]?'<div class="say">'+r[2]+'</div>':"")+'<div class="nt">'+r[3]+' '+r[4]+'</div></div></div>').join("")+'</div>';
+}
+function evidence(arr){return arr.map(e=>'<div class="q"><b>['+mmss(e[0])+']</b>'+deid(e[1])+'</div>').join("")}
+function lensCard(k,e,mods,full){
+  const [rn,rc]=RB[e.r];
+  let h='<article class="ecard"><header><h3>'+LENS[k]+'</h3><span class="badge '+rc+'">'+rn+'</span></header><div class="in">';
+  h+='<div><div class="lbl">Low-inference evidence</div>'+evidence(e.evi)+'</div>';
+  h+='<div><div class="lbl">Rubric calibration</div><span class="badge '+rc+'">'+rn+'</span> <span style="font-size:14px;color:var(--slate)">'+e.why+'</span></div>';
+  if(full)h+='<div class="crit"><b>Blind-spot check.</b> '+e.crit+'</div>';
+  if(mods.includes("read"))h+='<div class="read"><div class="lbl">Read it · Coaching move</div>'+e.read+'</div>';
+  if(mods.includes("see"))h+='<div><div class="lbl">See it · Exemplar micro-model (15 sec)</div>'+storyboard(e.see)+'</div>';
+  return h+'</div></article>';
+}
+function renderResults(){
+  const box=$("#results");
+  if(!S.ran){box.innerHTML='<div class="empty">Choose your lenses, depth and format, then run the workflow. Nothing is scored until you ask.</div>';return}
+  const c=CLIPS[S.clip],lenses=c.priority.filter(l=>checked("lens").includes(l)),mods=checked("mod"),depth=radio("depth");
+  if(!lenses.length){box.innerHTML='<div class="empty">Select at least one lens to see an evaluation.</div>';return}
+  let h="";
+  if(depth==="crisp"){
+    const top=lenses[0],e=c.ev[top],[rn,rc]=RB[e.r];
+    h+='<article class="ecard nextmove"><header><h3>Your 1 crisp next move</h3><span class="pill amber">about 45 sec to read</span></header><div class="in">';
+    h+='<div><div class="lbl">Focus · '+LENS[top]+'</div><span class="badge '+rc+'">'+rn+'</span></div>';
+    h+='<div><div class="lbl">Low-inference evidence</div>'+evidence(e.evi.slice(-2))+'</div>';
+    if(!mods.length)h+='<div class="empty">Pick Read It or See It to receive the coaching move.</div>';
+    if(mods.includes("read"))h+='<div class="read"><div class="lbl">Read it · Coaching move</div>'+e.read+'</div>';
+    if(mods.includes("see"))h+='<div><div class="lbl">See it · Exemplar micro-model (15 sec)</div>'+storyboard(e.see)+'</div>';
+    h+='</div></article>';
+    if(lenses.length>1){
+      h+='<article class="ecard"><header><h3>Other lenses, in brief</h3><span class="pill">switch to Full Lesson Breakdown for detail</span></header><div class="in" style="padding-top:4px;padding-bottom:4px">';
+      h+=lenses.slice(1).map(k=>{const x=c.ev[k],[n2,c2]=RB[x.r];return '<div class="rowc"><span>'+LENS[k]+'</span><span class="badge '+c2+'">'+n2+'</span><small>'+x.why+'</small></div>'}).join("");
+      h+='</div></article>';
+    }
+  }else{
+    h+=lenses.map(k=>lensCard(k,c.ev[k],mods,true)).join("");
+  }
+  box.innerHTML=h;
+}
+function renderSteps(active){
+  $("#steps").innerHTML=STEPS.map((s,i)=>'<div class="stp '+(active===null?(S.ran?"done":""):i<active?"done":i===active?"on":"")+'"><b>'+s[0]+'</b>'+s[1]+'</div>').join("");
+}
+let runTimer=null;
+function run(){
+  const btn=$("#run");btn.disabled=true;btn.textContent="Running…";
+  $("#results").innerHTML='<div class="empty">Evaluating '+CLIPS[S.clip].name+'…</div>';
+  let i=0;renderSteps(0);
+  clearInterval(runTimer);
+  runTimer=setInterval(()=>{
+    i++;
+    if(i>=4){clearInterval(runTimer);S.ran=true;renderSteps(null);renderResults();btn.disabled=false;btn.textContent="Run 4-Step Evaluation Workflow";greet()}
+    else renderSteps(i);
+  },550);
+}
+
+/* ---------- CHAT ---------- */
+const SVGM='<svg viewBox="0 0 260 96" width="260" role="img" aria-label="Two equal bars: one split into 4 parts with 3 shaded, one into 6 parts with 5 shaded" style="display:block;margin-top:8px;max-width:100%"><g stroke="currentColor" stroke-width="1.5" fill="none"><rect x="8" y="8" width="240" height="30"/><rect x="8" y="54" width="240" height="30"/></g><g fill="#0b7a75" opacity=".55"><rect x="8" y="8" width="180" height="30"/><rect x="8" y="54" width="200" height="30"/></g><g stroke="currentColor" stroke-width="1"><path d="M68 8v30M128 8v30M188 8v30"/><path d="M48 54v30M88 54v30M128 54v30M168 54v30M208 54v30"/></g></svg>';
+const CH={
+ chips:[["How do I adapt this for a student with working-memory challenges?","wm"],["Show me a concrete visual model I can sketch on the spot","vis"]],
+ wm:"Good question. Keep the task and cut the load. 1) Put one fraction in front of the student at a time, using a strip or a drawing so they don't have to hold the numbers in their head. 2) Give a sentence starter: \"These pieces are ___ because ___.\" 3) Chunk your question: ask one thing, wait, then ask the next. 4) Let them point or move a strip before they speak. The goal is that the thinking is still theirs.",
+ vis:"Try two same-length bars you can sketch in ten seconds. Draw a long rectangle, split it into 4 parts, shade 3. Draw an identical rectangle directly under it, split into 6, shade 5. Ask: \"Which shaded part is closer to filling the whole?\" The matching bar lengths are the point, and the equal wholes carry the idea." ,
+ wait:"Wait time is a skill you can rehearse. Try a silent count of four with a hand on your pen, then use a neutral prompt like \"Say more.\" Many teachers find it feels longer than it is. Aim for one deliberate pause in tomorrow's lesson, not every question.",
+ ell:"For multilingual learners, keep the math language and add support: a sentence frame, a picture, and a partner rehearsal before sharing. Let students draw first and explain second. Pair \"common denominator\" with a drawn example so the term has something to attach to.",
+ time:"You don't need extra time. This move replaces something you already do: when a student stalls, swap the explanation for a pause and one Assessing question. It costs about five seconds.",
+ vocab:"Choose one term per lesson to anchor. Say the student's phrase first, then the formal word, then write both. Over time students begin to borrow it unprompted.",
+ fallback:"That's a thoughtful thing to ask. Here is how I would think about it: pick the smallest change you can try in your next lesson, run it once, and notice what the student does. Then tell me what you saw and we'll adjust. Want a script, a sketch, or a way to adapt it for a particular student?"
+};
+function addMsg(cls,html){const m=document.createElement("div");m.className="m "+cls;m.innerHTML=html;$("#msgs").appendChild(m);$("#msgs").scrollTop=1e6;return m}
+function greet(){
+  const box=$("#msgs");
+  if(!box.dataset.g){box.dataset.g=1;addMsg("c","Hi, I'm your coach. I only suggest things you choose to try. Tap a question or type your own.")}
+}
+function reply(key,text){
+  const t=addMsg("c","…");
+  setTimeout(()=>{t.innerHTML=CH[key]+(key==="vis"?SVGM:"")},600);
+}
+function ask(text,key){
+  addMsg("u",text.replace(/</g,"&lt;"));
+  if(!key){
+    const x=text.toLowerCase();
+    key=/working.?memory|memory|adhd|attention|iep/.test(x)?"wm":/visual|draw|sketch|model|picture|diagram/.test(x)?"vis":/wait|pause|silence/.test(x)?"wait":/ell|english|multiling|language learner/.test(x)?"ell":/time|minutes|busy/.test(x)?"time":/vocab|word|term/.test(x)?"vocab":"fallback";
+  }
+  reply(key);
+}
+$("#chips").innerHTML=CH.chips.map(c=>'<button class="chip" data-k="'+c[1]+'">'+c[0]+'</button>').join("");
+$("#chips").addEventListener("click",e=>{const b=e.target.closest(".chip");if(b)ask(b.textContent,b.dataset.k)});
+$("#askf").addEventListener("submit",e=>{e.preventDefault();const v=$("#askin").value.trim();if(!v)return;$("#askin").value="";ask(v)});
+
+/* ---------- DEMO CONTROLS ---------- */
+$$(".clipbtn").forEach(b=>b.addEventListener("click",()=>{
+  S.clip=b.dataset.clip;S.ran=false;
+  $$(".clipbtn").forEach(x=>x.setAttribute("aria-pressed",x===b));
+  renderTranscript();renderSteps(null);renderResults();
+}));
+$("#priv").addEventListener("click",e=>{S.priv=!S.priv;e.currentTarget.setAttribute("aria-checked",S.priv);renderTranscript();if(S.ran)renderResults()});
+$$('input[name="lens"],input[name="depth"],input[name="mod"]').forEach(i=>i.addEventListener("change",()=>{if(S.ran)renderResults()}));
+$("#run").addEventListener("click",run);
+
+/* ---------- TAB 2 ---------- */
+const CHAINS={
+ A:["{\n  \"moves\": [\n    {\"t\":\"00:12\",\"actor\":\"T\",\"move\":\"open_question\",\"text\":\"Why do you think that?\"},\n    {\"t\":\"00:42\",\"actor\":\"S\",\"move\":\"partial_explanation\",\"text\":\"the pieces are different sizes\"},\n    {\"t\":\"00:44\",\"actor\":\"T\",\"move\":\"takes_turn\",\"gap_s\":2.0,\"text\":\"Multiply across…\"}\n  ],\n  \"scores\": null\n}",
+    "{\n  \"questioning\":{\"level\":\"Mastery\",\"basis\":\"open question; 45% student talk\"},\n  \"concept\":{\"level\":\"Transitional\",\"basis\":\"correct final answer\"}\n}",
+    "{\n  \"flags\":[\n    {\"rule\":\"wait_time<3s\",\"t\":\"00:44\",\"effect\":\"questioning: Mastery -> Emergent\"},\n    {\"rule\":\"procedure_masks_misconception\",\"t\":\"00:58\",\"effect\":\"concept: Transitional -> Emergent\"},\n    {\"rule\":\"imprecise_vocab\",\"quote\":\"make the numbers bigger\"}\n  ]\n}",
+    "1 move: pause 4 s, then ask \"What are you noticing about the pieces?\" Wise Feedback framing: names Maya's noticing, keeps the standard high. Read-it script + 15-sec storyboard."],
+ B:["{\n  \"moves\": [\n    {\"t\":\"00:25\",\"actor\":\"S\",\"move\":\"unequal_wholes\"},\n    {\"t\":\"00:30\",\"actor\":\"T\",\"move\":\"wait\",\"gap_s\":4.0},\n    {\"t\":\"00:50\",\"actor\":\"T\",\"move\":\"assessing_question\"},\n    {\"t\":\"01:15\",\"actor\":\"T\",\"move\":\"advancing_question+wise_feedback\"}\n  ],\n  \"scores\": null\n}",
+    "{\n  \"questioning\":{\"level\":\"Mastery\",\"basis\":\"wait 4 s; assessing before advancing\"},\n  \"concept\":{\"level\":\"Transitional\",\"basis\":\"student self-corrects unequal wholes\"}\n}",
+    "{\n  \"flags\":[]  // wait-time, turn-taking and funneling audits all passed\n}",
+    "1 move: make Amir's self-correction a class norm by asking him to explain why wholes must match. Affirms the pause and the Assessing question already in use."]
+};
+const NODES=[
+ ["Low-Inference Observer","Extracts timestamped claims and moves. No scoring, no adjectives.","Transcript + timing (audio-only OK)","Typed move log with timestamps and gaps","You are an observer. Report only what is said and done, with timestamps. Never use words like good, effective or poor. Record silence length in seconds. If you cannot quote it, do not report it.",["No evaluative language","Quote or omit","Silence is data"]],
+ ["Domain Rubric Mapper","Evaluates the evidence against explicit, observable criteria.","Move log + rubric module","Level per lens with the evidence IDs behind it","Map each lens to Emergent, Transitional or Mastery using only the observable indicators in the rubric. Cite the move IDs that justify each level. If evidence is missing, return \"insufficient evidence\".",["Cites evidence IDs","Rubric is swappable","Can abstain"]],
+ ["Expert Blind-Spot Critic","Audits for false positives such as procedural shortcuts masking misconceptions, or funneling disguised as open questions.","Move log + draft scores","Flags that raise, lower or hold each score","Assume the draft scores are too generous. Check: (1) wait time after each student turn, (2) does the teacher answer their own question, (3) does a correct answer rest on student reasoning or a taught trick, (4) is vocabulary precise. Downgrade with the rule that fired.",["Wait-time audit","Turn-taking audit","Names the rule that fired"]],
+ ["Human-Centered Feedback Synthesizer","Applies the practitioner's chosen lenses, cognitive-load limit and Wise Feedback framing.","Audited scores + user settings","One coaching package in the chosen modality","Return only the checked lenses. If depth is crisp, return exactly one next move that can be read in under 60 seconds. Use asset-based Wise Feedback: high standard, assurance of capability, and specific noticing. Offer a read-it script and/or a see-it storyboard as selected.",["Respects user lenses","<60-sec default","Wise Feedback tone"]]
+];
+function renderChain(){
+  $("#chainlist").innerHTML=NODES.map((n,i)=>'<div class="node"><div class="rail"><div class="dot">'+(i+1)+'</div></div><div class="card"><h3>'+n[0]+'</h3><p class="role">'+n[1]+'</p><div class="io"><div><div class="lbl">Input</div>'+n[2]+'</div><div><div class="lbl">Output</div>'+n[3]+'</div></div><details><summary class="expand">Prompt excerpt</summary><pre>'+n[4]+'</pre></details><div class="lbl" style="margin-top:12px">Sample output · '+CLIPS[S.chainClip].name+'</div><pre>'+CHAINS[S.chainClip][i].replace(/</g,"&lt;")+'</pre><div class="guard">'+n[5].map(g=>'<span>'+g+'</span>').join("")+'</div></div></div>').join("");
+}
+$("#chainclip").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;S.chainClip=b.dataset.clip;$$("#chainclip button").forEach(x=>x.setAttribute("aria-pressed",x===b));renderChain()});
+
+/* ---------- TAB 3 ---------- */
+const FAILS={
+ 1:{title:"Failure mode 1 · False positive on questioning",tag:"Scoring error",
+  before:["Single-pass scoring on Clip A","Scored Mastery for Teacher Questioning. Reason given: \"asks open-ended Why question, high student talk.\" The teacher interrupted 2 seconds later and supplied the rule.","Mastery"],
+  after:["After adding wait-time and turn-taking audit rules to Step 3","Downgraded to Emergent. Flag: teacher answered their own question at 00:44 after a 2.0 s gap. Funneling pattern noted.","Emergent"],
+  diff:'<span class="rm">- Mastery if: open question present AND student talk &gt; 40%</span><br><span class="ad">+ Mastery requires: open question AND wait &ge; 3 s AND no teacher answer within 10 s</span><br><span class="ad">+ If teacher supplies method after student turn &lt; 3 s: cap at Emergent, tag "funneling"</span>'},
+ 2:{title:"Failure mode 2 · Cognitive overload",tag:"Delivery error",
+  before:["Original Step 4 output","Five paragraphs of critique across every lens, with 11 suggestions. Accurate, and nobody would read it before the next class.","~5 min read"],
+  after:["After user-controlled depth and a single-action default","One next move, one script and one 15-second storyboard. Full breakdown still available on request.","< 60 sec read"],
+  diff:'<span class="rm">- Return a comprehensive analysis of all lenses.</span><br><span class="ad">+ Default depth = crisp: exactly 1 next move; max 120 words of prose.</span><br><span class="ad">+ Full breakdown only if the practitioner selects it.</span>'}
+};
+function renderFails(){
+  $("#fm").innerHTML='<div class="sum"><div><b>2</b><span>failure modes logged</span></div><div><b>2</b><span>rules added to Step 3 / Step 4</span></div><div><b>&lt;60 s</b><span>default review target</span></div></div>'+
+  Object.keys(FAILS).map(k=>{const f=FAILS[k],v=S.fail[k],d=f[v];
+    return '<article class="card"><div class="hd"><h3>'+f.title+'</h3><span class="pill amber">'+f.tag+'</span></div><div class="seg" data-f="'+k+'"><button data-v="before" aria-pressed="'+(v==="before")+'">Before fix</button><button data-v="after" aria-pressed="'+(v==="after")+'">After fix</button></div><div class="'+(v==="before"?"bad":"good")+'" style="border-radius:8px;padding:12px 14px;background:var(--'+(v==="before"?"warn":"teal")+'-soft)"><div class="lbl">'+d[0]+'</div><p>'+d[1]+'</p><div class="score"><span class="badge '+(v==="before"?"b-e":"b-m")+'">'+d[2]+'</span></div></div><div class="lbl" style="margin-top:14px">Rule change</div><div class="diff">'+f.diff+'</div></article>'}).join("");
+}
+$("#fm").addEventListener("click",e=>{const b=e.target.closest(".seg button");if(!b)return;S.fail[b.parentNode.dataset.f]=b.dataset.v;renderFails()});
+
+/* ---------- TAB 4 ---------- */
+const DOM={
+ math:{name:"K-8 Math",ctx:"Grade 3 fraction comparison",lenses:["Conceptual reasoning & misconceptions","Assessing vs. Advancing questions","Vocabulary precision","In-the-moment differentiation"],
+  rows:[["Emergent","Teacher supplies the method within 3 s; student gives answers without reasoning.","\"Multiply across.\""],["Transitional","Teacher waits, but questions stay on procedure.","\"What do you get when you multiply?\""],["Mastery","Teacher waits 3+ s, surfaces the student's model, then advances it.","\"How do your two wholes compare in size?\""]],
+  trap:"Open question followed by an interruption; a correct answer from a taught trick.",wise:"\"You noticed the pieces are different sizes. That is exactly what to chase. Say more.\""},
+ nurse:{name:"Clinical Nursing Simulation",ctx:"Bedside assessment of a patient reporting chest tightness",lenses:["Diagnostic questioning sequence","Empathetic reassurance","Escalation judgment","Teach-back & plain language"],
+  rows:[["Emergent","Closed or checklist questions in fixed order; reassurance is generic (\"you'll be fine\").","\"Any pain? Any allergies? Any history?\""],["Transitional","Uses OPQRST questions in order but does not adapt to the patient's answers or emotion.","\"On a scale of 1 to 10?\" then moves on."],["Mastery","Open question first, narrows by what the patient says, names the patient's fear before reassuring.","\"Tell me what the tightness feels like. That sounds frightening. I'm staying with you while we check it.\""]],
+  trap:"Warm tone that skips a red-flag question; reassurance given before the assessment is finished.",wise:"\"Your opening question let the patient tell her own story. Next, name the fear before you narrow.\""},
+ cul:{name:"Culinary Arts",ctx:"Pan-searing a protein in a practical exam",lenses:["Sensory heat-control cues","Timer reliance vs. judgment","Mise en place & sequencing","Chef-to-student questioning"],
+  rows:[["Emergent","Relies on the timer alone; flips on schedule; heat stays constant.","\"Four minutes, flip.\""],["Transitional","Uses one cue (color) and adjusts heat once; timer is still the main driver.","\"It's brown, so I'll turn it down.\""],["Mastery","Reads sound, smell and release from the pan; adjusts heat early and explains the cue.","\"The sizzle dropped and it releases cleanly, so it's ready. I lowered the heat when the fond darkened.\""]],
+  trap:"Correct doneness reached by luck or by timer, hiding weak heat judgment.",wise:"\"You trusted the pan's sound before the timer. Try naming that cue out loud as you cook.\""}
+};
+function renderDom(){
+  const d=DOM[S.dom];
+  $("#domseg").innerHTML=Object.keys(DOM).map(k=>'<button data-d="'+k+'" aria-pressed="'+(k===S.dom)+'">'+DOM[k].name+'</button>').join("");
+  $("#swap").innerHTML=
+   '<div class="engine"><div class="eg"><b>STEP 1 · FIXED</b>Observer</div><div class="eg"><b>STEP 2 · FIXED</b>Rubric Mapper</div><div class="eg"><b>STEP 3 · FIXED</b>Blind-Spot Critic</div><div class="eg"><b>STEP 4 · FIXED</b>Feedback Synthesizer</div></div>'+
+   '<div class="slot"><div class="lbl">Swappable module · '+d.name+'</div><p><b>Context:</b> '+d.ctx+'</p><div class="lensl" style="margin-top:8px">'+d.lenses.map(l=>'<span>'+l+'</span>').join("")+'</div></div>'+
+   '<div class="card scroll"><table class="rtable"><thead><tr><th>Level</th><th>Observable criteria</th><th>What it sounds like</th></tr></thead><tbody>'+d.rows.map(r=>'<tr><td><span class="badge '+(r[0]==="Emergent"?"b-e":r[0]==="Transitional"?"b-t":"b-m")+'">'+r[0]+'</span></td><td>'+r[1]+'</td><td style="font-family:var(--display)">'+r[2]+'</td></tr>').join("")+'</tbody></table></div>'+
+   '<div class="two"><div class="crit"><div class="lbl" style="color:inherit">Step 3 trap for this domain</div>'+d.trap+'</div><div class="read"><div class="lbl">Step 4 Wise Feedback sample</div>'+d.wise+'</div></div>';
+}
+$("#domseg").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;S.dom=b.dataset.d;renderDom()});
+
+/* ---------- INIT ---------- */
+renderTranscript();renderSteps(null);renderResults();renderChain();renderFails();renderDom();greet();
+(function(){const h=location.hash.slice(1);if(["demo","chain","audit","rubrics"].includes(h))showTab(h)})();
+</script>
+</body>
+</html>
